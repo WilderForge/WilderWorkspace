@@ -4,11 +4,13 @@ import javax.inject.Inject;
 
 import org.gradle.api.DefaultTask;
 import org.gradle.api.tasks.Internal;
+import org.gradle.work.DisableCachingByDefault;
 
 import com.wildermods.workspace.WWProjectContext;
 import com.wildermods.workspace.WilderWorkspaceExtension;
 
-public class WWTask extends DefaultTask {
+@DisableCachingByDefault(because = "Base task providing WilderWorkspace project context")
+public abstract class WWTask extends DefaultTask {
 
 	private final WWProjectContext context;
 	

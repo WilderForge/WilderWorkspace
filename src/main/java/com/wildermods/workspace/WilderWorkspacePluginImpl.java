@@ -351,7 +351,7 @@ public class WilderWorkspacePluginImpl implements Plugin<Object> {
 		
 		TaskProvider<?> checkGame = project.getTasks().register("checkGame", task -> {
 			task.doLast(t -> {
-				Path binLib = project.getRootDir().toPath().resolve("bin/lib");
+				Path binLib = project.getRootDir().toPath().resolve(extension.getGameDestDir()).resolve("lib");
 				if (!Files.isDirectory(binLib)) {
 					throw new GradleException(
 						"Game not found. Please run the 'prepare' task first: ./gradlew prepare"
@@ -360,7 +360,7 @@ public class WilderWorkspacePluginImpl implements Plugin<Object> {
 			});
 		});
 		
-		project.getTasks().register("copyLocalDependenciesToWorkspace", CopyLocalDependenciesToWorkspaceTask.class, task -> {
+		project.getTasks().register("copyLocalDependenciesToWorkspace", CopyLocalDependenciesToWorkspaceTask.class, context).configure(task -> {
 			// The build script configures the extension after the plugin has registered this task.
 			task.doFirst(t -> {
 				task.setPlatform(extension.getPlatform());
@@ -374,11 +374,11 @@ public class WilderWorkspacePluginImpl implements Plugin<Object> {
 			task.mustRunAfter(project.getTasks().getByName("checkGame"));
 		});
 		
-		project.getTasks().register("decompileJars", DecompileJarsTask.class, task -> {
+		project.getTasks().register("decompileJars", DecompileJarsTask.class, context).configure(task -> {
 			task.setDecompDir(extension.getDecompDir());
 		});
 		
-		project.getTasks().register("clearLocalRuntime", ClearLocalRuntimeTask.class, task -> {
+		project.getTasks().register("clearLocalRuntime", ClearLocalRuntimeTask.class, context).configure(task -> {
 			task.setDecompDir(extension.getDecompDir());
 			task.setDestDir(extension.getGameDestDir());
 		});
@@ -453,13 +453,13 @@ public class WilderWorkspacePluginImpl implements Plugin<Object> {
 			project.getPluginManager().withPlugin("eclipse", plugin -> task.dependsOn("eclipseClasspath"));
 		}); 
 		
-		project.getTasks().register("regenEclipseRuns", GenerateRunConfigurationTask.class, task -> {
+		project.getTasks().register("regenEclipseRuns", GenerateRunConfigurationTask.class, context).configure(task -> {
 			task.overwrite = true;
 			task.dependsOn("eclipse");
 			task.dependsOn("calculateRuntime");
 		});
 		
-		project.getTasks().register("genEclipseRuns", GenerateRunConfigurationTask.class, task -> {
+		project.getTasks().register("genEclipseRuns", GenerateRunConfigurationTask.class, context).configure(task -> {
 			task.dependsOn("calculateRuntime");
 		});
 		
@@ -472,7 +472,7 @@ public class WilderWorkspacePluginImpl implements Plugin<Object> {
 			task.getOutputs().upToDateWhen(taskOutput -> false);
 			task.getOutputs().cacheIf(taskOutput -> false);
 			task.getOutputDir().set(
-				project.getProjectDir().toPath().resolve("bin").resolve(".wilderworkspace").resolve("processedMods").toFile()
+				Path.of(extension.getGameDestDir()).resolve(".wilderworkspace").resolve("processedMods").toFile()
 			);
 		});
 		
@@ -570,18 +570,19 @@ public class WilderWorkspacePluginImpl implements Plugin<Object> {
 	
 	private void setupCapabilities(WWProjectContext context) {
 		try {
+			WilderWorkspaceExtension extension = context.getWWExtension();
 			Project project = context.getProject();
 
 			// 1. Add flatDir for scanning
 			project.getRepositories().flatDir(repo -> {
 				repo.setName(GAME_LIBS_REPO_NAME);
-				repo.dir("bin/lib");
-				repo.dir("bin");
+				repo.dir(Path.of(extension.getGameDestDir()).resolve("lib"));
+				repo.dir(Path.of(extension.getGameDestDir()));
 			});
 
 			// 2. Scan and generate Ivy repo
-			CapabilityHandler handler = new CapabilityHandler(new GradleProject(project));
-			Map<String, ModuleInfo> flatDirModuleInfo = scanFlatDirModules(project, handler);
+			CapabilityHandler handler = new CapabilityHandler(new GradleProject(context));
+			Map<String, ModuleInfo> flatDirModuleInfo = scanFlatDirModules(context, handler);
 			project.getLogger().info("Found " + flatDirModuleInfo.size() + " flatDir modules");
 
 			generateIvyRepository(project, flatDirModuleInfo);
@@ -873,11 +874,12 @@ public class WilderWorkspacePluginImpl implements Plugin<Object> {
 
 	}
 	
-	private Map<String, ModuleInfo> scanFlatDirModules(Project project, CapabilityHandler handler) throws IOException {
+	private Map<String, ModuleInfo> scanFlatDirModules(WWProjectContext context, CapabilityHandler handler) throws IOException {
+		Project project = context.getProject();
 		FlatDirectoryArtifactRepository repo = (FlatDirectoryArtifactRepository)
 				project.getRepositories().getByName(GAME_LIBS_REPO_NAME);
 
-		return handler.scanFlatDirModules(new GradleProject(project), repo.getDirs());
+		return handler.scanFlatDirModules(new GradleProject(context), repo.getDirs());
 	}
 	
 	private void generateIvyRepository(Project project, Map<String, ModuleInfo> moduleInfoMap) throws IOException {

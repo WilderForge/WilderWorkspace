@@ -1,9 +1,24 @@
 package com.wildermods.workspace.capabilities;
 
 import java.nio.file.Path;
+import java.util.Objects;
+
+import javax.annotation.Nullable;
+
+import com.wildermods.workspace.WWProjectContext;
 
 public interface GameProject {
-	public Path getRootDir();
+	public default Path getRootDir() {
+		return Objects.requireNonNull(getContext()).getProject().getRootDir().toPath().toAbsolutePath().normalize();
+	}
+	public default Path getGameDir() {
+		WWProjectContext context = Objects.requireNonNull(getContext());
+		
+		return context.getProject().file(context.getWWExtension().getGameDestDir()).toPath().toAbsolutePath().normalize();
+	}
+	public default @Nullable WWProjectContext getContext() {
+		return null;
+	}
 	public void trace(String message);
 	public void debug(String message);
 	public void info(String message);

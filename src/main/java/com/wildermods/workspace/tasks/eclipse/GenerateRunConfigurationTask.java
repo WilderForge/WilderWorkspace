@@ -10,13 +10,13 @@ import java.util.LinkedHashSet;
 import java.util.Properties;
 import java.util.regex.Pattern;
 
+import javax.inject.Inject;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 
-import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFile;
@@ -29,12 +29,20 @@ import org.gradle.work.DisableCachingByDefault;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
+import com.wildermods.workspace.WWProjectContext;
 import com.wildermods.workspace.tasks.CalculateRuntimeTask;
+import com.wildermods.workspace.tasks.WWTask;
 
 @DisableCachingByDefault(because = "Projects depend on dynamic classpath")
-public class GenerateRunConfigurationTask extends DefaultTask {
-    @Input
+public class GenerateRunConfigurationTask extends WWTask {
+
+	@Input
     public boolean overwrite = false;
+	
+	@Inject
+    public GenerateRunConfigurationTask(WWProjectContext context) {
+		super(context);
+	}
 
     public boolean getOverwrite() { return overwrite; }
 
@@ -52,6 +60,10 @@ public class GenerateRunConfigurationTask extends DefaultTask {
     @TaskAction
     public void generateLaunchConfig() throws IOException {
         Path launchFile = getLaunchFile();
+        getLogger().lifecycle(
+        	    "{}: overwrite={}, launchFile={}",
+        	    getPath(), overwrite, launchFile
+        	);
         if (Files.exists(launchFile) && !overwrite) {
             getLogger().warn("Launch configuration file already exists and overwrite is false: " + launchFile);
             return;
@@ -60,6 +72,7 @@ public class GenerateRunConfigurationTask extends DefaultTask {
         try (InputStream in = Files.newInputStream(getArgsFile())) {
             props.load(in);
         }
+        String runDir = getContext().getWWExtension().getGameDestDir();
         String providers = props.getProperty("providerClasspath", "");
         if (providers.isBlank()) throw new GradleException("Provider classpath is empty; refusing to generate an Eclipse launch using the default project classpath.");
         EclipseModel eclipse = getProject().getExtensions().getByType(EclipseModel.class);
@@ -72,7 +85,7 @@ public class GenerateRunConfigurationTask extends DefaultTask {
             if (!path.isBlank()) modPaths.add(path);
         }
         modPaths.add(workspace + File.separator + Path.of("build", "nested-jars"));
-        modPaths.add(workspace + File.separator + Path.of("bin", ".wilderworkspace", "processedMods"));
+        modPaths.add(Path.of(runDir, ".wilderworkspace", "processedMods").toAbsolutePath().normalize().toString());
         String addedMods = String.join(File.pathSeparator, modPaths);
         try {
             Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
@@ -91,7 +104,7 @@ public class GenerateRunConfigurationTask extends DefaultTask {
             attribute(root, "stringAttribute", "org.eclipse.jdt.launching.PROJECT_ATTR", projectName);
             attribute(root, "stringAttribute", "org.eclipse.jdt.launching.VM_ARGUMENTS",
                 props.getProperty("vmArgs", "") + " " + CalculateRuntimeTask.quoteVmArgument("-Dfabric.addMods=" + addedMods));
-            attribute(root, "stringAttribute", "org.eclipse.jdt.launching.WORKING_DIRECTORY", "${workspace_loc:" + projectName + "/bin}");
+            attribute(root, "stringAttribute", "org.eclipse.jdt.launching.WORKING_DIRECTORY", runDir);
             Element classpath = doc.createElement("listAttribute");
             classpath.setAttribute("key", "org.eclipse.jdt.launching.CLASSPATH");
             root.appendChild(classpath);

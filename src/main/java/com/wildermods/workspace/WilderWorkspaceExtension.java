@@ -32,7 +32,7 @@ public class WilderWorkspaceExtension {
 	public WilderWorkspaceExtension(Project project) {
 		this.project = project;
 		this.patchline = project.getName() + " " + project.getVersion();
-		this.gameDestDir = project.file("bin").toString();
+		this.gameDestDir = project.file("ass").toString(); //assembled runtime directory
 		this.decompDir = Path.of(gameDestDir).toString();
 	}
 	

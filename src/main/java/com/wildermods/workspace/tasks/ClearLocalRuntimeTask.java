@@ -6,12 +6,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 
+import javax.inject.Inject;
+
 import org.apache.commons.io.file.PathUtils;
-import org.gradle.api.DefaultTask;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
+import com.wildermods.workspace.WWProjectContext;
 import com.wildermods.workspace.util.FileHelper.IgnoreSymbolicVisitor;
 
 /**
@@ -21,13 +23,19 @@ import com.wildermods.workspace.util.FileHelper.IgnoreSymbolicVisitor;
  * </p>
  */
 @DisableCachingByDefault(because = "This task is a one time workspace setup task and should not be cached")
-public class ClearLocalRuntimeTask extends DefaultTask {
+public class ClearLocalRuntimeTask extends WWTask {
 
 	@Input
-	private String destDir = getProject().file("bin").toString();
+	private String destDir = getContext().getWWExtension().getGameDestDir();
 	
 	@Input
+	//Note: This is the decomp OUTPUT dir. the decompDir in the extension is the input.
 	private String decompDir = Path.of(destDir).resolve("decomp").toString();
+	
+	@Inject
+	public ClearLocalRuntimeTask(WWProjectContext context) {
+		super(context);
+	}
 	
 	@TaskAction
 	public void clearDependencies() throws IOException {

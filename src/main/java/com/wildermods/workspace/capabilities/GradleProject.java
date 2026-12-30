@@ -4,16 +4,25 @@ import java.nio.file.Path;
 
 import org.gradle.api.Project;
 
+import com.wildermods.workspace.WWProjectContext;
+
 public class GradleProject implements GameProject {
 
 	private final Project project;
+	private final WWProjectContext context;
 	
-	public GradleProject(Project project) {
-		this.project = project;
+	public GradleProject(WWProjectContext context) {
+		this.project = context.getProject();
+		this.context = context;
 	}
 	
 	public Project getProject() {
 		return project;
+	}
+	
+	@Override
+	public WWProjectContext getContext() {
+		return context;
 	}
 
 	@Override

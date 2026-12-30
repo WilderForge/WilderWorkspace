@@ -38,12 +38,14 @@ import org.objectweb.asm.Opcodes;
 public class CapabilityHandler {
 
 	public final Map<String, CanonicalModule> modules = new LinkedHashMap<>();
+	private final GameProject project;
 
 	public CapabilityHandler(GameProject project) throws IOException {
 		this(project, readJsonFromResource("/capabilities.json"));
 	}
 
 	public CapabilityHandler(GameProject project, JsonObject json) {
+		this.project = project;
 		for (var entry : json.entrySet()) {
 			String canonicalKey = entry.getKey();
 			CanonicalModule module = new CanonicalModule(canonicalKey);
@@ -233,7 +235,8 @@ public class CapabilityHandler {
 		}
 
 		public static FileAlias fromJson(CanonicalModule module, JsonObject json, GameProject project) {
-			Path baseDir = project.getRootDir();
+			
+			Path baseDir = project.getGameDir();
 
 			List<Path> dirs = json.getAsJsonArray("location").asList().stream()
 					.<Path>map(e -> baseDir.resolve(e.getAsString()).normalize())

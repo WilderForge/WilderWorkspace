@@ -15,9 +15,10 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
+import javax.inject.Inject;
+
 import org.apache.commons.io.file.PathUtils;
 
-import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
@@ -37,6 +38,7 @@ import com.wildermods.thrixlvault.exception.DatabaseMissingBlobError.DatabaseMis
 import com.wildermods.thrixlvault.exception.MissingVersionException;
 import com.wildermods.thrixlvault.exception.VersionParsingException;
 import com.wildermods.thrixlvault.wildermyth.WildermythManifest;
+import com.wildermods.workspace.WWProjectContext;
 import com.wildermods.workspace.WilderWorkspaceExtension;
 import com.wildermods.workspace.WilderWorkspacePluginImpl;
 import com.wildermods.workspace.dependency.VaultedDependencySpec;
@@ -52,8 +54,8 @@ import com.wildermods.workspace.util.Platform;
  * </p>
  */
 @DisableCachingByDefault(because = "This task is a one time workspace setup task and should not be cached")
-public class CopyLocalDependenciesToWorkspaceTask extends DefaultTask {
-	
+public class CopyLocalDependenciesToWorkspaceTask extends WWTask {
+
 	private static final Logger LOGGER = Logging.getLogger(CopyLocalDependenciesToWorkspaceTask.class);
 	private static final String UNSUPPLIED_USER = "NO_USERNAME_SUPPLIED";
 	
@@ -64,13 +66,18 @@ public class CopyLocalDependenciesToWorkspaceTask extends DefaultTask {
 	private String patchline = getProject().getName() + " " + getProject().getVersion();
 	
 	@Input
-	private String destDir = getProject().file("bin").toString();
+	private String destDir = getContext().getWWExtension().getGameDestDir();
 	
 	@Input
 	private String steamUser = UNSUPPLIED_USER;
 	
 	@Input
 	private boolean overwrite = false;
+	
+	@Inject
+	public CopyLocalDependenciesToWorkspaceTask(WWProjectContext context) {
+		super(context);
+	}
 	
 	@TaskAction
 	public void copyDependencies() throws IOException {

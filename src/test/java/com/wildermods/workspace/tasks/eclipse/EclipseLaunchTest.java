@@ -16,10 +16,12 @@ import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.gradle.api.Project;
 import org.gradle.testfixtures.ProjectBuilder;
+import org.gradle.plugins.ide.eclipse.model.ClasspathEntry;
 import org.gradle.plugins.ide.eclipse.model.Container;
 import org.gradle.plugins.ide.eclipse.model.Library;
 import org.gradle.plugins.ide.eclipse.model.Output;
 import org.gradle.plugins.ide.eclipse.model.SourceFolder;
+import org.gradle.plugins.ide.eclipse.model.internal.FileReferenceFactory;
 import org.gradle.plugins.ide.eclipse.model.EclipseModel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,31 +29,38 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.xml.sax.InputSource;
 
+import com.wildermods.workspace.WWProjectContext;
+import com.wildermods.workspace.WilderWorkspaceExtension;
+import com.wildermods.workspace.capabilities.GradleProject;
 import com.wildermods.workspace.tasks.CalculateRuntimeTask;
 
 class EclipseLaunchTest {
 	@TempDir Path temporary;
 
-	private Project project() {
+	private GradleProject project() {
 		var project = ProjectBuilder.builder().withName("LauncherMod").withProjectDir(temporary.toFile()).build();
+		WilderWorkspaceExtension extension = project.getExtensions().create("wilderWorkspace", WilderWorkspaceExtension.class);
+		extension.loadUserConfig();
+		WWProjectContext context = new WWProjectContext(project, extension);
 		project.getPlugins().apply("java");
 		project.getPlugins().apply("eclipse");
-		return project;
+		return new GradleProject(context);
 	}
 
 	private Library library(Project project, String path) {
-		var file = new org.gradle.plugins.ide.eclipse.model.internal.FileReferenceFactory().fromFile(project.file(path));
+		var file = new FileReferenceFactory().fromFile(project.file(path));
 		return new Library(file);
 	}
 
 	@Test void runtimeUsesEclipseOutputsAndFiltersContainersSourcesTestsAndProviders() throws Exception {
-		var project = project();
+		var gproject = project();
+		var project = gproject.getProject();
 		var main = new SourceFolder("src/main/java", "bin/main");
 		var resources = new SourceFolder("src/main/resources", "bin/main");
 		var java8 = new SourceFolder("src/main/java8", "bin/java8");
 		var test = new SourceFolder("src/test/java", "bin/test");
 		test.getEntryAttributes().put("test", "true");
-		var entries = List.<org.gradle.plugins.ide.eclipse.model.ClasspathEntry>of(main, resources, java8, test,
+		var entries = List.<ClasspathEntry>of(main, resources, java8, test,
 			new Output("/LauncherMod/bin/default"), new Container("org.eclipse.buildship.core.gradleclasspathcontainer"),
 			new Container("org.eclipse.jdt.launching.JRE_CONTAINER"), library(project, "libs/provider.jar"), library(project, "libs/game.jar"));
 		var runtime = EclipseRuntimeClasspath.calculate(project, entries, project.file("bin/default"), List.of(project.file("libs/provider.jar")));
@@ -61,7 +70,8 @@ class EclipseLaunchTest {
 	}
 
 	@Test void projectModOutputsReachTheSingleDiscoveryArgumentBeforeCompilation() throws Exception {
-		var project = project();
+		var gproject = project();
+		var project = gproject.getProject();
 		var eclipse = project.getExtensions().getByType(EclipseModel.class);
 		var test = new SourceFolder("src/test/java", "custom/test");
 		test.getEntryAttributes().put("test", "true");
@@ -79,7 +89,7 @@ class EclipseLaunchTest {
 		extra.set("projectOutputClasspath", runtime.projectOutputClasspath());
 		var calculate = project.getTasks().create("runtime", CalculateRuntimeTask.class);
 		calculate.generate();
-		var task = project.getTasks().create("launch", GenerateRunConfigurationTask.class);
+		var task = project.getTasks().create("launch", GenerateRunConfigurationTask.class, gproject.getContext());
 		task.generateLaunchConfig();
 		String args = attribute(parse(Files.readString(task.getLaunchFile())), "org.eclipse.jdt.launching.VM_ARGUMENTS");
 		assertEquals(1, args.split("-Dfabric.addMods=", -1).length - 1);
@@ -91,7 +101,10 @@ class EclipseLaunchTest {
 		assertEquals(temporary.resolve("custom/main & resources").toString(), roots[0]);
 		assertEquals(temporary.resolve("custom/java8").toString(), roots[1]);
 		assertTrue(roots[2].endsWith("/build/nested-jars"));
-		assertTrue(roots[3].endsWith("/bin/.wilderworkspace/processedMods"));
+		assertEquals(
+		    gproject.getGameDir().resolve(".wilderworkspace").resolve("processedMods"),
+		    Path.of(roots[3])
+		);
 		assertFalse(discovery.contains("src/main"));
 		assertFalse(discovery.contains("custom/test"));
 		// The launch can be generated before Eclipse writes the compiled mod metadata.
@@ -102,7 +115,8 @@ class EclipseLaunchTest {
 	}
 
 	@Test void fallbackOutputIsResolvedFromWorkspacePath() {
-		var project = project();
+		var gproject = project();
+		var project = gproject.getProject();
 		var runtime = EclipseRuntimeClasspath.calculate(project, List.of(new SourceFolder("src/main/java", null),
 			new Output("/LauncherMod/custom/classes")), project.file("bin/default"), List.of());
 		assertEquals(temporary.resolve("custom/classes").toString(), runtime.knotClasspath());
@@ -130,11 +144,12 @@ class EclipseLaunchTest {
 	}
 
 	@Test void generatedLaunchUsesOnlyProvidersAndEscapesPathsAndMementos() throws Exception {
-		var project = project();
+		var gproject = project();
+		var project = gproject.getProject();
 		String provider = temporary.resolve("provider & bootstrap.jar").toString();
 		String knot = temporary.resolve("game & mods/classes").toString();
 		arguments(provider + File.pathSeparator + provider, knot);
-		var task = project.getTasks().create("launch", GenerateRunConfigurationTask.class);
+		var task = project.getTasks().create("launch", GenerateRunConfigurationTask.class, gproject.getContext());
 		task.generateLaunchConfig();
 		Document launch = parse(Files.readString(task.getLaunchFile()));
 		assertEquals("false", attribute(launch, "org.eclipse.jdt.launching.DEFAULT_CLASSPATH"));
@@ -164,9 +179,10 @@ class EclipseLaunchTest {
 	}
 
 	@Test void emptyProviderClasspathFailsInsteadOfRestoringEclipseDefault() throws Exception {
-		var project = project();
+		var gproject = project();
+		var project = gproject.getProject();
 		arguments("", temporary.resolve("bin/main").toString());
-		var task = project.getTasks().create("launch", GenerateRunConfigurationTask.class);
+		var task = project.getTasks().create("launch", GenerateRunConfigurationTask.class, gproject.getContext());
 		assertThrows(org.gradle.api.GradleException.class, task::generateLaunchConfig);
 		assertFalse(Files.exists(task.getLaunchFile()));
 	}

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.wildermods.thrixlvault.Vault;
+import com.wildermods.workspace.WWProjectContext;
 import com.wildermods.workspace.WilderWorkspaceExtension;
 import com.wildermods.workspace.tasks.CopyLocalDependenciesToWorkspaceTask;
 
@@ -37,7 +38,7 @@ class GameVariantConfigurationTest {
 		GameVariantsTest.jar(installation.resolve("lib/library.jar"), true);
 		var project = ProjectBuilder.builder().withProjectDir(temporary.toFile()).build();
 		var extension = project.getExtensions().create("wilderWorkspace", WilderWorkspaceExtension.class);
-		var task = project.getTasks().create("copyGame", CopyLocalDependenciesToWorkspaceTask.class);
+		var task = project.getTasks().create("copyGame", CopyLocalDependenciesToWorkspaceTask.class, new WWProjectContext(project, extension));
 		task.setPlatform(installation.toString());
 		Path workspace = temporary.resolve("workspace");
 		task.setDestDir(workspace.toString());
